@@ -1,14 +1,10 @@
 #!/usr/bin/env bash
 set -u
 
-# AI CLI Installer
-# One-click installer/updater for:
-# - OpenAI Codex CLI: @openai/codex
-# - Claude Code: @anthropic-ai/claude-code
-# - cc-switch CLI: @hobeeliu/cc-switch
-#
-# Supported: macOS / Linux / WSL
-# Recommendation: run as a normal user, not with sudo.
+# AI CLI 中文安装器
+# 支持：OpenAI Codex、Claude Code、cc-switch
+# 适用：macOS、Linux、WSL
+# 建议：使用普通用户运行，不要使用 sudo 运行本脚本。
 
 NODE_MAJOR_LTS="${NODE_MAJOR_LTS:-24}"
 NPM_REGISTRY_OFFICIAL="${NPM_REGISTRY_OFFICIAL:-https://registry.npmjs.org}"
@@ -17,7 +13,7 @@ NODE_MIRROR_OFFICIAL="${NODE_MIRROR_OFFICIAL:-https://nodejs.org/dist}"
 NODE_MIRROR_CHINA="${NODE_MIRROR_CHINA:-https://npmmirror.com/mirrors/node}"
 NODE_INSTALL_DIR="${NODE_INSTALL_DIR:-$HOME/.local/nodejs}"
 NPM_GLOBAL_PREFIX="${NPM_GLOBAL_PREFIX:-$HOME/.npm-global}"
-SOURCE_MODE="${SOURCE_MODE:-auto}"  # auto | official | china
+SOURCE_MODE="${SOURCE_MODE:-auto}"  # 可选：auto、official、china
 
 if [ -t 1 ]; then
   BOLD="\033[1m"; RED="\033[31m"; GREEN="\033[32m"; YELLOW="\033[33m"; BLUE="\033[34m"; RESET="\033[0m"
@@ -29,8 +25,16 @@ say() { printf "%b\n" "$*"; }
 hr() { printf '%*s\n' "${COLUMNS:-80}" '' | tr ' ' '-'; }
 has_cmd() { command -v "$1" >/dev/null 2>&1; }
 
+source_label() {
+  case "$SOURCE_MODE" in
+    auto) echo "自动选择" ;;
+    official) echo "官方源" ;;
+    china) echo "大陆镜像源" ;;
+    *) echo "未知" ;;
+  esac
+}
+
 pkg_encode() {
-  # npm registry URL path for scoped packages: @scope%2fname
   printf '%s' "$1" | sed 's#/#%2f#g'
 }
 
@@ -41,15 +45,14 @@ curl_get() {
 require_curl() {
   if ! has_cmd curl; then
     say "${RED}缺少 curl，请先安装 curl 后重试。${RESET}"
-    say "Debian/Ubuntu: sudo apt-get update && sudo apt-get install -y curl ca-certificates"
-    say "CentOS/RHEL:   sudo yum install -y curl ca-certificates"
-    say "macOS:         系统通常自带 curl"
+    say "Debian 或 Ubuntu：sudo apt-get update && sudo apt-get install -y curl ca-certificates"
+    say "CentOS 或 RHEL：sudo yum install -y curl ca-certificates"
+    say "macOS 通常已经自带 curl。"
     return 1
   fi
 }
 
 registry_latest() {
-  # Usage: registry_latest PACKAGE REGISTRY_URL
   local pkg="$1" reg="${2%/}" encoded json ver
   encoded="$(pkg_encode "$pkg")"
   json="$(curl_get "$reg/$encoded/latest" || true)"
@@ -61,7 +64,7 @@ command_version() {
   local cmd="$1" out
   if has_cmd "$cmd"; then
     out="$($cmd --version 2>/dev/null | head -n 1 || true)"
-    [ -n "$out" ] && printf '%s\n' "$out" || printf 'installed, but --version is unavailable\n'
+    [ -n "$out" ] && printf '%s\n' "$out" || printf '已安装，但无法读取版本号\n'
   fi
 }
 
@@ -161,12 +164,12 @@ persist_paths() {
   esac
 
   if [ -n "${rc:-}" ]; then
-    append_path_once "$rc" "# Added by ai-cli-installer"
+    append_path_once "$rc" "# 由 ai-cli-installer 添加"
     append_path_once "$rc" "$rc_line1"
     append_path_once "$rc" "$rc_line2"
-    say "${GREEN}PATH written to $rc${RESET}"
+    say "${GREEN}已把命令路径写入：$rc${RESET}"
   else
-    say "${YELLOW}Fish shell detected. Please add this manually:${RESET}"
+    say "${YELLOW}检测到 fish 终端，请手动添加下面这行配置：${RESET}"
     say "set -gx PATH $NODE_INSTALL_DIR/current/bin $NPM_GLOBAL_PREFIX/bin \$PATH"
   fi
 }
@@ -178,31 +181,34 @@ install_node_lts() {
   mirror="$(choose_node_mirror)"
   platform="$(platform_name || true)"
   if [ -z "$platform" ]; then
-    say "${RED}Unsupported system/architecture: $(uname -s) $(uname -m)${RESET}"
+    say "${RED}暂不支持当前系统或处理器架构：$(uname -s) $(uname -m)${RESET}"
     return 1
   fi
 
   version="$(latest_node_version "$mirror" || true)"
   if [ -z "$version" ]; then
-    say "${RED}Could not fetch the latest Node.js v$NODE_MAJOR_LTS from $mirror.${RESET}"
-    say "Try switching source mode to official/china and retry."
+    say "${RED}无法获取 Node.js v$NODE_MAJOR_LTS 的最新版本。${RESET}"
+    say "你可以切换为官方源或大陆镜像源后重试。"
     return 1
   fi
 
-  say "${BLUE}Installing Node.js $version ($platform) from $mirror${RESET}"
+  say "${BLUE}准备安装 Node.js $version，系统包：$platform${RESET}"
+  say "下载来源：$mirror"
   tmp="$(mktemp -d)"
   file="node-${version}-${platform}.tar.xz"
   url="${mirror%/}/${version}/${file}"
 
-  if ! curl -fL --connect-timeout 10 --max-time 300 "$url" -o "$tmp/$file"; then
-    say "${RED}Download failed: $url${RESET}"
+  if ! curl -fL --connect-timeout 10 --max-time 300 "$url" -o "$tmp/$file" >/dev/null 2>&1; then
+    say "${RED}Node.js 下载失败。${RESET}"
+    say "下载地址：$url"
     rm -rf "$tmp"
     return 1
   fi
 
   mkdir -p "$NODE_INSTALL_DIR"
-  if ! tar -xf "$tmp/$file" -C "$NODE_INSTALL_DIR"; then
-    say "${RED}Extract failed. Make sure tar supports .xz. On Debian/Ubuntu: sudo apt-get install -y xz-utils${RESET}"
+  if ! tar -xf "$tmp/$file" -C "$NODE_INSTALL_DIR" >/dev/null 2>&1; then
+    say "${RED}Node.js 解压失败。请确认系统支持解压 .xz 文件。${RESET}"
+    say "Debian 或 Ubuntu 可执行：sudo apt-get install -y xz-utils"
     rm -rf "$tmp"
     return 1
   fi
@@ -213,7 +219,7 @@ install_node_lts() {
   persist_paths
   rm -rf "$tmp"
 
-  say "${GREEN}Node.js installed: $(node -v), npm: $(npm -v)${RESET}"
+  say "${GREEN}Node.js 安装完成：$(node -v)，npm：$(npm -v)${RESET}"
 }
 
 ensure_node() {
@@ -222,31 +228,31 @@ ensure_node() {
   fi
 
   if has_cmd node; then
-    say "${YELLOW}Detected Node.js $(node -v 2>/dev/null), but Node.js >= 18 and npm are required.${RESET}"
+    say "${YELLOW}检测到 Node.js $(node -v 2>/dev/null)，但版本低于 18，或 npm 不可用。${RESET}"
   else
-    say "${YELLOW}Node.js / npm not found. These npm-based CLI tools require Node.js.${RESET}"
+    say "${YELLOW}未检测到 Node.js 或 npm。安装这些命令行工具需要 Node.js 环境。${RESET}"
   fi
 
-  printf "Install Node.js v%s LTS into the current user directory? [Y/n] " "$NODE_MAJOR_LTS"
+  printf "是否安装 Node.js v%s 长期支持版到当前用户目录？[Y/n] " "$NODE_MAJOR_LTS"
   read -r yn
   case "${yn:-Y}" in
     y|Y|yes|YES) install_node_lts ;;
-    *) say "${RED}Node.js installation canceled.${RESET}"; return 1 ;;
+    *) say "${RED}已取消安装 Node.js。${RESET}"; return 1 ;;
   esac
 }
 
 ensure_npm_prefix() {
   mkdir -p "$NPM_GLOBAL_PREFIX/bin"
-  npm config set prefix "$NPM_GLOBAL_PREFIX" >/dev/null
+  npm config set prefix "$NPM_GLOBAL_PREFIX" >/dev/null 2>&1
   export PATH="$NPM_GLOBAL_PREFIX/bin:$PATH"
   persist_paths
 }
 
 tool_meta() {
   case "$1" in
-    codex) echo "Codex CLI|@openai/codex|codex" ;;
+    codex) echo "Codex|@openai/codex|codex" ;;
     claude) echo "Claude Code|@anthropic-ai/claude-code|claude" ;;
-    ccswitch) echo "cc-switch CLI|@hobeeliu/cc-switch|cc-switch" ;;
+    ccswitch) echo "cc-switch|@hobeeliu/cc-switch|cc-switch" ;;
     *) return 1 ;;
   esac
 }
@@ -263,36 +269,55 @@ EOF_META
   off="$(registry_latest "$pkg" "$NPM_REGISTRY_OFFICIAL" || true)"
   cn="$(registry_latest "$pkg" "$NPM_REGISTRY_CHINA" || true)"
   note=""
-
   if [ -n "$off" ] && [ -n "$cn" ] && [ "$off" != "$cn" ]; then
-    note=" ${YELLOW}⚠ mirror latest differs: official $off / mirror $cn${RESET}"
+    note=" ${YELLOW}⚠ 大陆镜像源与官方源版本不同：官方 $off / 镜像 $cn${RESET}"
   fi
 
-  printf "%-16s " "$name"
+  printf "%-14s " "$name"
   if [ -n "$npmver" ]; then
-    printf "local npm: %-12s " "$npmver"
+    printf "本机版本：%-12s " "$npmver"
   elif [ -n "$cmdver" ]; then
-    printf "local cmd: %-18s " "$cmdver"
+    printf "本机命令版本：%-18s " "$cmdver"
   else
-    printf "%-28s " "local: not installed"
+    printf "%-24s " "本机状态：未安装"
   fi
-  printf "latest(official): %-12s latest(mirror): %-12s%b\n" "${off:-unreachable}" "${cn:-unreachable}" "$note"
+  printf "官方最新：%-12s 镜像最新：%-12s%b\n" "${off:-无法访问}" "${cn:-无法访问}" "$note"
 }
 
 show_status() {
+  require_curl || true
   hr
-  say "${BOLD}AI CLI Installer${RESET}  source mode: ${BOLD}$SOURCE_MODE${RESET}"
+  say "${BOLD}AI 命令行工具安装器${RESET}  当前源策略：${BOLD}$(source_label)${RESET}"
   if has_cmd node; then
-    say "Node: $(node -v 2>/dev/null)  npm: $(npm -v 2>/dev/null || echo not found)"
+    say "Node.js：$(node -v 2>/dev/null)  npm：$(npm -v 2>/dev/null || echo 未安装)"
   else
-    say "Node: not found  npm: not found"
+    say "Node.js：未安装  npm：未安装"
   fi
-  say "npm global prefix: ${NPM_GLOBAL_PREFIX}"
+  say "npm 全局安装目录：${NPM_GLOBAL_PREFIX}"
   hr
   show_one_status codex
   show_one_status claude
   show_one_status ccswitch
   hr
+}
+
+run_npm_install() {
+  local pkg="$1" reg="$2" log
+  log="$(mktemp -t ai-cli-npm.XXXXXX.log)"
+  if npm install -g "${pkg}@latest" \
+    --registry "$reg" \
+    --include=optional \
+    --ignore-scripts=false \
+    --prefer-online \
+    --silent >"$log" 2>&1; then
+    rm -f "$log"
+    return 0
+  fi
+
+  say "${RED}安装或更新失败。${RESET}"
+  say "详细日志已保存到：$log"
+  say "如果你在中国大陆服务器上运行，可以切换为大陆镜像源后重试。"
+  return 1
 }
 
 install_or_update() {
@@ -307,17 +332,15 @@ EOF_META
 
   reg="$(choose_npm_registry "$pkg")"
   latest="$(registry_latest "$pkg" "$reg" || true)"
-  say "${BLUE}Installing/updating $name: ${pkg}@latest${RESET}"
-  say "registry: $reg  latest: ${latest:-unknown, npm will resolve it}"
+  say "${BLUE}准备安装或更新：$name${RESET}"
+  say "安装包：${pkg}@latest"
+  say "使用源：$reg"
+  say "最新版本：${latest:-暂未读取到，将交给 npm 自动解析}"
 
-  npm install -g "${pkg}@latest" \
-    --registry "$reg" \
-    --include=optional \
-    --ignore-scripts=false \
-    --prefer-online
-
-  hash -r 2>/dev/null || true
-  say "${GREEN}$name done. Command version: $(command_version "$cmd" | head -n 1 || echo unavailable)${RESET}"
+  if run_npm_install "$pkg" "$reg"; then
+    hash -r 2>/dev/null || true
+    say "${GREEN}$name 已完成。当前版本：$(command_version "$cmd" | head -n 1 || echo 未读取到)${RESET}"
+  fi
 }
 
 install_all() {
@@ -327,49 +350,48 @@ install_all() {
 }
 
 switch_source_mode() {
-  say "Choose source mode:"
-  say "1) auto     use official source if reachable, otherwise fallback to npmmirror"
-  say "2) official official npm/node source only"
-  say "3) china    npmmirror npm/node source only"
-  printf "Select [current: %s]: " "$SOURCE_MODE"
+  say "请选择源策略："
+  say "1）自动选择：官方源可访问就使用官方源，否则使用大陆镜像源"
+  say "2）官方源：只使用官方 npm 与 Node.js 源"
+  say "3）大陆镜像源：只使用 npmmirror 镜像源"
+  printf "请输入序号，当前为%s：" "$(source_label)"
   read -r s
   case "$s" in
-    1) SOURCE_MODE="auto" ;;
-    2) SOURCE_MODE="official" ;;
-    3) SOURCE_MODE="china" ;;
-    *) say "No change." ;;
+    1) SOURCE_MODE="auto"; say "已切换为：自动选择" ;;
+    2) SOURCE_MODE="official"; say "已切换为：官方源" ;;
+    3) SOURCE_MODE="china"; say "已切换为：大陆镜像源" ;;
+    *) say "未修改源策略。" ;;
   esac
 }
 
 clean_npm_cache() {
   ensure_node || return 1
-  npm cache verify || true
-  printf "Force clean npm cache? Usually only needed when @latest resolves unexpectedly. [y/N] "
+  npm cache verify >/dev/null 2>&1 || true
+  say "npm 缓存检查完成。"
+  printf "是否强制清理 npm 缓存？一般只有安装到旧版本或缓存异常时才需要。[y/N] "
   read -r yn
   case "${yn:-N}" in
-    y|Y|yes|YES) npm cache clean --force ;;
-    *) say "Skipped force cleaning." ;;
+    y|Y|yes|YES) npm cache clean --force >/dev/null 2>&1 && say "npm 缓存已清理。" ;;
+    *) say "已跳过强制清理。" ;;
   esac
 }
 
 main_menu() {
-  require_curl || true
-
   while true; do
     show_status
     cat <<MENU
-请选择操作 / Choose an action:
-  1) Install/update Codex CLI
-  2) Install/update Claude Code
-  3) Install/update cc-switch CLI
-  4) Install/update all
-  5) Switch source mode
-  6) Install/repair Node.js v${NODE_MAJOR_LTS} LTS
-  7) Check/clean npm cache
-  r) Refresh status
-  q) Quit
+请选择操作：
+  1）安装或更新 Codex
+  2）安装或更新 Claude Code
+  3）安装或更新 cc-switch
+  4）一键安装或更新全部
+  5）切换源策略
+  6）安装或修复 Node.js v${NODE_MAJOR_LTS} 长期支持版
+  7）检查或清理 npm 缓存
+  r）刷新状态
+  q）退出
 MENU
-    printf "> "
+    printf "请输入："
     read -r ans
     case "$ans" in
       1) install_or_update codex ;;
@@ -380,10 +402,10 @@ MENU
       6) install_node_lts ;;
       7) clean_npm_cache ;;
       r|R) : ;;
-      q|Q) exit 0 ;;
-      *) say "Invalid input." ;;
+      q|Q) say "已退出。"; exit 0 ;;
+      *) say "输入无效，请重新选择。" ;;
     esac
-    printf "\nPress Enter to continue..."
+    printf "\n按回车继续……"
     read -r _
   done
 }

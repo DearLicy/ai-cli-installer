@@ -1,9 +1,9 @@
-# Changelog
+# 更新记录
 
 ## 0.1.0
 
-- Initial release
-- Add interactive installer/updater for Codex CLI, Claude Code, and cc-switch CLI
-- Add Node.js LTS user-level installer
-- Add official / China mirror source modes
-- Add local and latest version detection
+- 初始版本
+- 支持 Codex、Claude Code、cc-switch 的检测、安装和更新
+- 支持官方源、大陆镜像源和自动选择源策略
+- 支持用户目录安装 Node.js 长期支持版
+- 所有脚本交互显示文本改为中文

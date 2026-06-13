@@ -1,30 +1,31 @@
-# AI CLI Installer
+# AI 命令行工具安装器
 
-一键检测、安装和更新常用 AI CLI 工具：OpenAI Codex CLI、Claude Code、cc-switch CLI。
+一个面向中文用户的一键安装脚本，用来检测、安装和更新常用 AI 命令行工具：Codex、Claude Code、cc-switch。
 
-这个脚本适合 macOS、Linux 和 WSL 用户，尤其适合需要在官方源和中国大陆镜像源之间自动切换的服务器环境。
+脚本的交互提示、菜单、状态输出、错误提示都使用中文。安装过程会尽量隐藏 npm 自带的英文输出，只在失败时给出日志路径，方便排查。
 
-## Features
+## 功能
 
-- 检测本机是否安装 Node.js / npm，并在缺失或版本过低时提示安装 Node.js LTS
-- 检测 Codex CLI、Claude Code、cc-switch CLI 的本机安装状态和版本号
-- 同时获取官方 npm registry 与 npmmirror 的 `latest` 版本
-- 安装和更新统一使用 `package@latest`，减少旧版本缓存或 semver 范围导致的卡版本问题
-- 支持源策略切换：`auto`、`official`、`china`
-- 默认安装到用户目录，不需要 sudo，不污染系统 Node.js
-- 提供 npm 缓存检查/清理入口
+- 检测本机是否安装 Node.js 和 npm
+- Node.js 缺失或版本过低时，提示安装长期支持版
+- 检测 Codex、Claude Code、cc-switch 的本机安装状态和版本号
+- 同时获取官方 npm 源与 npmmirror 镜像源的最新版本
+- 安装和更新统一使用 `包名@latest`
+- 支持三种源策略：自动选择、官方源、大陆镜像源
+- 默认安装到当前用户目录，不需要 sudo
+- 提供 npm 缓存检查和清理入口
 
-## Managed tools
+## 管理的工具
 
-| Tool | npm package | command |
+| 工具 | npm 安装包 | 命令 |
 | --- | --- | --- |
-| OpenAI Codex CLI | `@openai/codex` | `codex` |
+| Codex | `@openai/codex` | `codex` |
 | Claude Code | `@anthropic-ai/claude-code` | `claude` |
-| cc-switch CLI | `@hobeeliu/cc-switch` | `cc-switch` |
+| cc-switch | `@hobeeliu/cc-switch` | `cc-switch` |
 
-> 注意：这里的 cc-switch 默认指 npm CLI 版 `@hobeeliu/cc-switch`。如果你要安装的是 farion1231 的桌面版 CC Switch，需要走 GitHub Release、Homebrew 或系统包管理器，不属于这个脚本的 npm 安装范围。
+> 注意：这里的 cc-switch 默认指 npm 命令行版本 `@hobeeliu/cc-switch`。如果你要安装的是桌面版 CC Switch，需要使用它自己的发布页、Homebrew 或系统安装包。
 
-## Quick start
+## 一键使用
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/DearLicy/ai-cli-installer/main/install.sh -o ai-cli-installer.sh
@@ -32,34 +33,34 @@ chmod +x ai-cli-installer.sh
 ./ai-cli-installer.sh
 ```
 
-中国大陆服务器可以优先使用：
+中国大陆服务器可直接使用大陆镜像源：
 
 ```bash
 SOURCE_MODE=china ./ai-cli-installer.sh
 ```
 
-或者进入菜单后选择：
+也可以进入脚本菜单后选择：
 
 ```text
-5) Switch source mode
-3) china
+5）切换源策略
+3）大陆镜像源
 ```
 
-## Source modes
+## 源策略
 
-| Mode | Behavior |
+| 策略 | 说明 |
 | --- | --- |
-| `auto` | 官方源可访问时使用官方源，否则回退到 npmmirror |
-| `official` | 只使用官方 npm / Node.js 源 |
-| `china` | 只使用 npmmirror npm / Node.js 镜像源 |
+| `auto` | 官方源可访问时使用官方源，否则回退到大陆镜像源 |
+| `official` | 只使用官方 npm 源与 Node.js 源 |
+| `china` | 只使用 npmmirror 镜像源 |
 
-环境变量示例：
+示例：
 
 ```bash
 SOURCE_MODE=china NODE_MAJOR_LTS=24 ./install.sh
 ```
 
-可配置项：
+可配置变量：
 
 ```bash
 NODE_MAJOR_LTS=24
@@ -72,7 +73,7 @@ NPM_GLOBAL_PREFIX=$HOME/.npm-global
 SOURCE_MODE=auto
 ```
 
-## Why not sudo?
+## 为什么不建议使用 sudo
 
 脚本默认把 Node.js 安装到：
 
@@ -80,26 +81,17 @@ SOURCE_MODE=auto
 ~/.local/nodejs
 ```
 
-npm 全局包安装到：
+npm 全局工具安装到：
 
 ```text
 ~/.npm-global
 ```
 
-这样普通用户就能安装和更新 CLI，不容易遇到全局 npm 权限错乱，也不会覆盖系统自带 Node.js。
+这样普通用户就可以安装和更新，不容易遇到全局 npm 权限混乱，也不会覆盖系统自带的 Node.js。
 
-## Requirements
+## 运行前建议
 
-- Bash
-- curl
-- tar with xz support
-- macOS / Linux / WSL
-
-如果系统缺少 `curl` 或 `xz`，脚本会给出提示。
-
-## Security note
-
-运行任何远程 shell 脚本前，请先审查内容：
+运行任何远程脚本前，都建议先查看内容：
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/DearLicy/ai-cli-installer/main/install.sh | less
@@ -107,6 +99,10 @@ curl -fsSL https://raw.githubusercontent.com/DearLicy/ai-cli-installer/main/inst
 
 确认无误后再执行。
 
-## License
+## 致谢
+
+本项目的初始脚本设计、文档结构和开源仓库整理过程由 ChatGPT 协助完成。最终代码请以维护者审查和实际测试结果为准。
+
+## 许可证
 
 MIT

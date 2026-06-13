@@ -1,34 +1,37 @@
-# Contributing
+# 贡献指南
 
-感谢你愿意改进 AI CLI Installer。
+欢迎提交改进建议、问题反馈和代码贡献。
 
-## 开发建议
+## 建议优先改进的方向
 
-1. 修改 `install.sh`。
-2. 提交前至少运行：
+- 增加更多系统发行版兼容性测试
+- 改进中国大陆网络环境下的安装成功率
+- 增加更多 AI 命令行工具支持
+- 优化错误提示和日志说明
+- 补充截图、演示和常见问题
+
+## 提交前检查
+
+请尽量执行：
+
+```bash
+bash -n install.sh
+shellcheck install.sh
+```
+
+如果本机没有 shellcheck，至少执行：
 
 ```bash
 bash -n install.sh
 ```
 
-3. 如果本机安装了 ShellCheck，也建议运行：
+## 反馈问题时建议包含
 
-```bash
-shellcheck install.sh
-```
+- 操作系统和版本
+- 处理器架构
+- Node.js 版本
+- npm 版本
+- 使用的源策略
+- 报错日志内容
 
-## Issue 建议
-
-提交问题时请尽量提供：
-
-- 操作系统和架构，例如 Ubuntu 24.04 x86_64、macOS arm64
-- Node.js / npm 版本
-- `SOURCE_MODE` 设置
-- 完整错误输出，注意隐藏 token、密钥等敏感信息
-
-## Pull Request 建议
-
-- 尽量保持脚本兼容 Bash 3.x，以便兼容 macOS 默认 Bash
-- 不要默认使用 sudo
-- 不要把用户全局 npm prefix 改到系统目录
-- 涉及中国大陆镜像源时，请保留官方源可选项
+请不要提交密钥、访问令牌、账号密码等敏感信息。
