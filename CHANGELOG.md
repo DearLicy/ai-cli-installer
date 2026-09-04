@@ -1,5 +1,10 @@
 # 更新记录
 
+## 未发布
+
+- 将 cc-switch 从 npm 包 `@hobeeliu/cc-switch` 改为 SaladDay `cc-switch-cli` 官方 Release 二进制
+- 支持 `CC_SWITCH_VERSION`、`CC_SWITCH_INSTALL_DIR` 和 `CC_SWITCH_LINUX_LIBC` 配置
+
 ## 0.1.0
 
 - 初始版本

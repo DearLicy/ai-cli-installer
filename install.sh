@@ -14,6 +14,18 @@ NODE_MIRROR_CHINA="${NODE_MIRROR_CHINA:-https://npmmirror.com/mirrors/node}"
 NODE_INSTALL_DIR="${NODE_INSTALL_DIR:-$HOME/.local/nodejs}"
 NPM_GLOBAL_PREFIX="${NPM_GLOBAL_PREFIX:-$HOME/.npm-global}"
 SOURCE_MODE="${SOURCE_MODE:-auto}"  # 可选：auto、official、china
+CC_SWITCH_REPOSITORY="${CC_SWITCH_REPOSITORY:-https://github.com/SaladDay/cc-switch-cli}"
+if [ -z "${CC_SWITCH_INSTALL_DIR:-}" ]; then
+  existing_ccswitch="$(command -v cc-switch 2>/dev/null || true)"
+  if [ -n "$existing_ccswitch" ]; then
+    CC_SWITCH_INSTALL_DIR="$(dirname "$existing_ccswitch")"
+  else
+    CC_SWITCH_INSTALL_DIR="$NPM_GLOBAL_PREFIX/bin"
+  fi
+  unset existing_ccswitch
+fi
+CC_SWITCH_VERSION="${CC_SWITCH_VERSION:-latest}"
+CC_SWITCH_LINUX_LIBC="${CC_SWITCH_LINUX_LIBC:-auto}"
 
 if [ -t 1 ]; then
   BOLD="\033[1m"; RED="\033[31m"; GREEN="\033[32m"; YELLOW="\033[33m"; BLUE="\033[34m"; RESET="\033[0m"
@@ -58,6 +70,17 @@ registry_latest() {
   json="$(curl_get "$reg/$encoded/latest" || true)"
   ver="$(printf '%s' "$json" | tr -d '\n' | sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
   [ -n "$ver" ] && printf '%s\n' "$ver"
+}
+
+ccswitch_latest_version() {
+  local json tag repo
+  repo="${CC_SWITCH_REPOSITORY#https://github.com/}"
+  repo="${repo#http://github.com/}"
+  repo="${repo%/}"
+  repo="${repo%.git}"
+  json="$(curl_get "https://api.github.com/repos/${repo}/releases/latest" || true)"
+  tag="$(printf '%s' "$json" | tr -d '\n' | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
+  [ -n "$tag" ] && printf '%s\n' "$tag"
 }
 
 command_version() {
@@ -174,6 +197,27 @@ persist_paths() {
   fi
 }
 
+persist_ccswitch_path() {
+  local shell_name rc line
+  case ":${PATH}:" in
+    *":${CC_SWITCH_INSTALL_DIR}:"*) return 0 ;;
+  esac
+  line="export PATH=\"$CC_SWITCH_INSTALL_DIR:\$PATH\""
+  shell_name="$(basename "${SHELL:-bash}")"
+  case "$shell_name" in
+    zsh) rc="$HOME/.zshrc" ;;
+    fish) rc="" ;;
+    *) rc="$HOME/.bashrc" ;;
+  esac
+  if [ -n "${rc:-}" ]; then
+    append_path_once "$rc" "# 由 ai-cli-installer 添加 cc-switch"
+    append_path_once "$rc" "$line"
+  else
+    say "${YELLOW}请手动把 cc-switch 目录加入 PATH：${RESET}"
+    say "set -gx PATH $CC_SWITCH_INSTALL_DIR \$PATH"
+  fi
+}
+
 install_node_lts() {
   local mirror platform version tmp file url extracted
   require_curl || return 1
@@ -252,7 +296,7 @@ tool_meta() {
   case "$1" in
     codex) echo "Codex|@openai/codex|codex" ;;
     claude) echo "Claude Code|@anthropic-ai/claude-code|claude" ;;
-    ccswitch) echo "cc-switch|@hobeeliu/cc-switch|cc-switch" ;;
+    ccswitch) echo "cc-switch|SaladDay/cc-switch-cli|cc-switch" ;;
     *) return 1 ;;
   esac
 }
@@ -263,6 +307,19 @@ show_one_status() {
   IFS='|' read -r name pkg cmd <<EOF_META
 $meta
 EOF_META
+
+  if [ "$key" = "ccswitch" ]; then
+    cmdver="$(command_version "$cmd" | head -n 1 || true)"
+    off="$(ccswitch_latest_version || true)"
+    printf "%-14s " "$name"
+    if [ -n "$cmdver" ]; then
+      printf "本机命令版本：%-18s " "$cmdver"
+    else
+      printf "%-24s " "本机状态：未安装"
+    fi
+    printf "SaladDay 最新：%-12s 安装目录：%s\n" "${off:-无法访问}" "$CC_SWITCH_INSTALL_DIR"
+    return 0
+  fi
 
   npmver="$(npm_pkg_version "$pkg" | head -n 1 || true)"
   cmdver="$(command_version "$cmd" | head -n 1 || true)"
@@ -320,8 +377,43 @@ run_npm_install() {
   return 1
 }
 
+install_ccswitch() {
+  local tmp installer_url
+  require_curl || return 1
+  tmp="$(mktemp -t ai-cli-ccswitch.XXXXXX.sh)"
+  installer_url="${CC_SWITCH_REPOSITORY%/}/releases/latest/download/install.sh"
+  say "准备安装或更新：cc-switch"
+  say "安装来源：${CC_SWITCH_REPOSITORY}"
+  say "目标目录：${CC_SWITCH_INSTALL_DIR}"
+  say "目标版本：${CC_SWITCH_VERSION}"
+  if ! curl -fL --connect-timeout 10 --max-time 300 "$installer_url" -o "$tmp" >/dev/null 2>&1; then
+    say "${RED}cc-switch 安装器下载失败。${RESET}"
+    say "下载地址：$installer_url"
+    rm -f "$tmp"
+    return 1
+  fi
+  if CC_SWITCH_INSTALL_DIR="$CC_SWITCH_INSTALL_DIR" \
+    CC_SWITCH_FORCE=1 \
+    CC_SWITCH_LINUX_LIBC="$CC_SWITCH_LINUX_LIBC" \
+    bash "$tmp" "$CC_SWITCH_VERSION"; then
+    export PATH="$CC_SWITCH_INSTALL_DIR:$PATH"
+    persist_ccswitch_path
+    hash -r 2>/dev/null || true
+    say "${GREEN}cc-switch 已完成。当前版本：$(command_version cc-switch | head -n 1 || echo 未读取到)${RESET}"
+    rm -f "$tmp"
+    return 0
+  fi
+  say "${RED}cc-switch 安装或更新失败。${RESET}"
+  rm -f "$tmp"
+  return 1
+}
+
 install_or_update() {
   local key="$1" meta name pkg cmd reg latest
+  if [ "$key" = "ccswitch" ]; then
+    install_ccswitch
+    return $?
+  fi
   meta="$(tool_meta "$key")"
   IFS='|' read -r name pkg cmd <<EOF_META
 $meta
